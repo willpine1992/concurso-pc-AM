@@ -3,6 +3,7 @@ import random
 import plotly.graph_objects as go
 import streamlit as st
 
+import conteudo
 import lib
 
 ss = st.session_state
@@ -91,9 +92,19 @@ if ss.get("result"):
             st.page_link("views/caderno.py", label="Abrir o Caderno de Erros", icon=":material/edit_note:")
 
     with lib.card("res_list"):
-        lib.card_title("Correção questão a questão")
-        only_err = st.toggle("Mostrar só erros e brancos", value=True)
-        for q in (wrong + blank if only_err else qs):
+        lib.card_title("Correção questão a questão", "Escolha o que ver. Em cada questão, abra o resumo do assunto e as vídeo-aulas.")
+        anul = [q for q in qs if q["anulada"]]
+        grupos = {f"Errei ({len(wrong)})": wrong, f"Em branco ({len(blank)})": blank, f"Acertei ({len(ok)})": ok,
+                  f"Todas ({len(qs)})": qs}
+        if anul:
+            grupos[f"Anuladas ({len(anul)})"] = anul
+        default = next(iter(grupos)) if wrong else (f"Em branco ({len(blank)})" if blank else f"Acertei ({len(ok)})")
+        escolha = st.segmented_control("Mostrar", list(grupos), default=default, key=f"res_filtro_{r.get('key', '')}",
+                                       label_visibility="collapsed") or default
+        lista = grupos[escolha]
+        if not lista:
+            st.caption("Nenhuma questão neste grupo.")
+        for q in lista:
             my = ans.get(q["id"])
             tag = "anulada" if q["anulada"] else ("✓ certa" if my == q["gabarito"] else ("✕ errada" if my else "em branco"))
             with st.expander(f"{tag} · Q{q['n']} · {q['disciplina']} · {q['assunto']}"):
@@ -108,6 +119,8 @@ if ss.get("result"):
                         st.markdown(f"({L}) {a}")
                 st.caption(f"Sua resposta: {my or '—'} · Gabarito: {q['gabarito'] or 'anulada'} · "
                            f"[prova original, p. {q['pagina']}](/app/static/{q['pdf']}#page={q['pagina']})")
+                if st.toggle("📖 Estudar este assunto", key=f"est_{r.get('key', '')}_{q['id']}"):
+                    conteudo.render(q["disciplina"], q["assunto"], key=f"r_{q['id']}")
     st.stop()
 
 # ================================================================ EXAM IN PROGRESS
@@ -122,7 +135,7 @@ if ss.get("sim"):
         ss["clear_session"] = True
         st.rerun()
     v = lib.component("simulado", key=f"sim_{sim['sid']}", sid=sim["sid"], questoes=sim["questoes"], modo=sim["modo"],
-                      cargo=sim["cargo"], corr=sim["corr"], limit_min=sim["limit"])
+                      cargo=sim["cargo"], corr=sim["corr"], limit_min=sim["limit"], estudo=conteudo.pacote(sim["questoes"]))
     if isinstance(v, dict) and v.get("type") == "result" and v.get("key") == sim["sid"]:
         ss["result"] = v
         ss.pop("sim")

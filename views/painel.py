@@ -186,7 +186,7 @@ with c6:
 # ---------------------------------------------------------------- backup
 with st.expander("Backup do progresso (salvo só neste aparelho)", icon=":material/cloud_download:"):
     st.write("O progresso fica no Safari deste iPad. Baixe um backup de vez em quando. Para levar a outro aparelho, envie o arquivo lá.")
-    payload = {k: data.get(k) for k in ("historico", "erros", "qstats", "crono")}
+    payload = {k: data.get(k) for k in ("historico", "erros", "qstats", "crono", "mbase")}
     st.download_button("Baixar backup (.json)", json.dumps(payload, ensure_ascii=False), file_name=f"pcam-backup-{date.today()}.json",
                        mime="application/json", icon=":material/download:")
     up = st.file_uploader("Restaurar a partir de um backup", type="json")

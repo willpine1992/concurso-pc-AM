@@ -193,7 +193,7 @@ def plot(fig: go.Figure, key: str | None = None):
 
 # ---------------------------------------------------------------- browser storage bridge
 _component = components.declare_component("pcam", path=str(ROOT / "pcam_component"))
-EMPTY = {"rev": -1, "historico": [], "erros": {}, "qstats": {}, "sessao": None, "crono": None}
+EMPTY = {"rev": -1, "historico": [], "erros": {}, "qstats": {}, "sessao": None, "crono": None, "mbase": None}
 
 
 def component(mode: str, key: str, **kwargs):
@@ -208,7 +208,8 @@ def store() -> dict:
     v = component("bridge", key="bridge", known_rev=known,
                   restore=restore[1] if restore else None, restore_id=restore[0] if restore else None,
                   clear_session=ss.pop("clear_session", False),
-                  crono_write=ss["crono_write"][1] if ss.get("crono_write") else None)
+                  crono_write=ss["crono_write"][1] if ss.get("crono_write") else None,
+                  kv_writes=[{"k": k, "v": w[1]} for k, w in ss.get("kv_write", {}).items()])
     if isinstance(v, dict) and v.get("rev") != known:
         ss["store"] = v
     return ss.get("store", EMPTY)
@@ -271,3 +272,21 @@ def disc_counts(cargos: list[str]) -> dict[str, Counter]:
     for q in questions(cargos):
         out[q["cargo"]][q["disciplina"]] += 1
     return out
+
+
+def kv_get(data: dict, k: str) -> dict | None:
+    """Generic browser-stored document (e.g. 'mbase'). A pending write wins until the browser confirms it."""
+    pend = st.session_state.setdefault("kv_write", {})
+    w = pend.get(k)
+    if w:
+        if (data.get(k) or {}).get("wid") == w[0]:
+            pend.pop(k)
+            return data[k]
+        return w[1]
+    return data.get(k)
+
+
+def kv_save(k: str, v: dict):
+    v = dict(v)
+    v["wid"] = new_sid()
+    st.session_state.setdefault("kv_write", {})[k] = (v["wid"], v)

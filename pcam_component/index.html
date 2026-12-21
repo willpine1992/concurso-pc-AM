@@ -92,6 +92,19 @@
   .err details summary { cursor: pointer; color: var(--primary); font-weight: 600; font-size: 14px; margin: 6px 0; }
   .err .alt-line { font-size: 14.5px; margin: 3px 0; }
   .empty { color: var(--muted); padding: 10px 2px; }
+  /* ---------- estudar ---------- */
+  .studybar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--border); }
+  .btn.study { background: var(--green-soft); border-color: #bfe3cf; color: #1f7a52; }
+  .study { margin-top: 12px; border: 1px solid #cfe6da; background: #f7fcf9; border-radius: 16px; padding: 14px 16px; font-size: 15px; line-height: 1.55; }
+  .study h3 { margin: 0 0 6px; font-size: 16px; color: var(--navy); }
+  .study h4 { margin: 14px 0 6px; font-size: 15px; color: var(--navy); }
+  .study ul, .study ol { margin: 4px 0 8px; padding-left: 1.3rem; }
+  .study li { margin: 3px 0; }
+  .study table { border-collapse: collapse; margin: 6px 0; font-size: 14px; }
+  .study th, .study td { border: 1px solid var(--border); padding: 4px 9px; text-align: left; }
+  .yt { margin-top: 12px; padding-top: 10px; border-top: 1px solid #d8ece1; }
+  .yt .term { display: flex; gap: 8px; align-items: center; margin: 6px 0; }
+  .yt code { flex: 1; background: #fff; border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; font-size: 14px; font-family: inherit; }
 </style>
 </head>
 <body>
@@ -114,6 +127,23 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const L5 = ['A', 'B', 'C', 'D', 'E'];
 const pdfUrl = q => `/app/static/${q.pdf}#page=${q.pagina}`;
+const ytUrl = t => 'https://www.youtube.com/results?search_query=' + encodeURIComponent(t);
+function copyText(t, btn) {
+  const done = () => { const o = btn.textContent; btn.textContent = 'Copiado ✓'; setTimeout(() => btn.textContent = o, 1500); };
+  const fallback = () => { const ta = document.createElement('textarea'); ta.value = t; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.focus(); ta.select(); try { document.execCommand('copy'); done(); } catch (e) {} ta.remove(); };
+  if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(t).then(done, fallback); else fallback();
+}
+function studyHtml(q) {
+  const e = (ARGS.estudo || {})[q.disciplina + ' · ' + q.assunto];
+  const termos = e ? e.termos : [q.assunto + ' aula para concurso'];
+  return `<div class="study"><h3>📖 ${esc(q.assunto)} <span class="badge">${esc(q.disciplina)}</span></h3>
+    ${e ? e.html : '<p>Ainda sem resumo para este assunto.</p>'}
+    <div class="yt"><b>Vídeo-aulas no YouTube</b>: copie um termo ou toque em Buscar.
+    ${termos.map((t, i) => `<div class="term"><code>${esc(t)}</code><button class="btn sm" data-copy="${esc(t)}">Copiar</button>
+      <a class="btn sm" href="${ytUrl(t)}" target="_blank" rel="noopener">▶ Buscar</a></div>`).join('')}</div></div>`;
+}
+function bindCopy(root) { root.querySelectorAll('[data-copy]').forEach(b => b.onclick = () => copyText(b.dataset.copy, b)); }
 let ARGS = null, started = false;
 
 new ResizeObserver(() => ST.height(document.documentElement.scrollHeight + 4)).observe(document.body);
@@ -134,7 +164,7 @@ ST.ready();
 
 // ===== bridge: hands localStorage data to Python, and restores backups =====
 function snapshot() {
-  return { rev: LS.get('rev', 0), historico: LS.get('historico', []), erros: LS.get('erros', {}), qstats: LS.get('qstats', {}), sessao: LS.get('sessao', null), crono: LS.get('crono', null) };
+  return { rev: LS.get('rev', 0), historico: LS.get('historico', []), erros: LS.get('erros', {}), qstats: LS.get('qstats', {}), sessao: LS.get('sessao', null), crono: LS.get('crono', null), mbase: LS.get('mbase', null) };
 }
 function bridge() {
   ST.height(0);
@@ -144,11 +174,13 @@ function bridge() {
     if (r.erros) LS.set('erros', r.erros);
     if (r.qstats) LS.set('qstats', r.qstats);
     if (r.crono) LS.set('crono', r.crono);
+    if (r.mbase) LS.set('mbase', r.mbase);
     LS.set('restored', ARGS.restore_id); LS.bump();
   }
   if (ARGS.clear_session) { LS.del('sessao'); LS.bump(); }
   const cw = ARGS.crono_write;
   if (cw && cw.wid && (LS.get('crono', null) || {}).wid !== cw.wid) { LS.set('crono', cw); LS.bump(); }
+  (ARGS.kv_writes || []).forEach(w => { if (['mbase'].includes(w.k) && w.v && w.v.wid && (LS.get(w.k, null) || {}).wid !== w.v.wid) { LS.set(w.k, w.v); LS.bump(); } });
   const snap = snapshot();
   if (snap.rev !== ARGS.known_rev) ST.value(snap);
 }
@@ -203,6 +235,9 @@ const Sim = {
         ${reveal ? `<div class="fb" style="background:${q.anulada ? 'var(--amber-soft)' : my === q.gabarito ? 'var(--green-soft)' : 'var(--red-soft)'};color:${q.anulada ? 'var(--amber)' : my === q.gabarito ? '#1f7a52' : 'var(--red)'}">
             ${q.anulada ? 'Questão anulada.' : my === q.gabarito ? '✓ Correta' : '✕ Errada. Gabarito: ' + q.gabarito}
             · <a href="${pdfUrl(q)}" target="_blank">prova original</a></div>` : ''}
+        <div class="studybar"><button class="btn sm study" id="bStudy">${this.studyOpen === q.id ? '✕ Fechar estudo' : '📖 Estudar este assunto'}</button>
+          <span style="color:var(--muted);font-size:13px">Não sabe? Abra o resumo de ${esc(q.assunto)} e as vídeo-aulas sem sair da questão.</span></div>
+        ${this.studyOpen === q.id ? studyHtml(q) : ''}
       </div>
       <div class="nav">
         <button class="btn" id="bPrev" ${S.idx === 0 ? 'disabled' : ''}>← Anterior</button>
@@ -226,6 +261,9 @@ const Sim = {
     $('#bNext').onclick = () => { if (S.idx < n - 1) { S.idx++; this.save(); this.render(); this.top(); } else this.ask(); };
     $('#bFlag').onclick = () => { S.flags[q.id] = !S.flags[q.id]; this.save(); this.render(); };
     $('#bEnd').onclick = () => this.ask();
+    $('#bStudy').onclick = () => { this.studyOpen = this.studyOpen === q.id ? null : q.id; this.render();
+      if (this.studyOpen) setTimeout(() => document.querySelector('.study')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50); };
+    bindCopy(document);
     $('#bBack').onclick = () => $('#conf').classList.add('hidden');
     $('#bOk').onclick = () => this.finish();
     this.tick();
@@ -388,10 +426,12 @@ const Caderno = {
             ${q.alternativas.map((a, i) => `<div class="alt-line" style="${L5[i] === q.gabarito ? 'color:#1f7a52;font-weight:700' : ''}">(${L5[i]}) ${esc(a)}</div>`).join('')}
             <div class="alt-line"><b>Gabarito: ${q.gabarito || 'anulada'}</b> · <a href="${pdfUrl(q)}" target="_blank">prova original p. ${q.pagina}</a></div>
           </details>
+          <details><summary>📖 Estudar o assunto</summary>${studyHtml(q)}</details>
           <textarea data-note="${id}" placeholder="O erro e a correção, em uma linha. Ex.: Art. 5º, XI — casa: à noite só flagrante/desastre/socorro; de dia, ordem judicial.">${esc(e.nota || '')}</textarea>
         </div>`; }).join('');
     document.querySelectorAll('textarea[data-note]').forEach(t => t.oninput = () => { const e = LS.get('erros', {}); if (e[t.dataset.note]) { e[t.dataset.note].nota = t.value; LS.set('erros', e); } });
     document.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { const e = LS.get('erros', {}); delete e[b.dataset.rm]; LS.set('erros', e); LS.bump(); this.init(); });
+    bindCopy(document);
     $('#bCopy').onclick = async () => {
       const e = LS.get('erros', {});
       const txt = ids.filter(id => e[id]).map(id => { const q = byId.get(id); return `[${q.disciplina} · ${q.assunto}] ${q.cargo} Q${q.n} (gab. ${q.gabarito || 'anulada'}): ${e[id].nota || '(sem nota)'}`; }).join('\n');

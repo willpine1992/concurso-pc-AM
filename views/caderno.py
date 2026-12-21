@@ -3,6 +3,7 @@ from collections import Counter
 import plotly.graph_objects as go
 import streamlit as st
 
+import conteudo
 import lib
 
 data = lib.store()
@@ -45,4 +46,5 @@ with c1:
     with lib.card("cad_list"):
         lib.card_title("Seus erros", "Abra a questão, entenda o erro e escreva a correção com as suas palavras.")
         lib.component("caderno", key="caderno_" + "_".join(sorted(cargos)), sid="cad_" + str(data.get("rev")),
-                      questoes=[byid[i] for i in erros], cargo_filter=cargos)
+                      questoes=[byid[i] for i in erros], cargo_filter=cargos,
+                      estudo=conteudo.pacote([byid[i] for i in erros]))
