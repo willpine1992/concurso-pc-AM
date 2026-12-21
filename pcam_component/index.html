@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root {
+    --navy: #0e3a5b; --primary: #1a6fa0; --primary-soft: #e3eef6; --green: #2f9e6e; --green-soft: #e2f3ea;
+    --red: #b93a32; --red-soft: #f8e6e4; --amber-soft: #fbf1dc; --amber: #8a5a00;
+    --text: #1c2b39; --muted: #5f7184; --border: #dfe6ee; --surface: #ffffff; --surface-2: #f3f6f9;
+    --s1: #1a6fa0; --s2: #2f9e6e; --s3: #0e3a5b; --s4: #6aa5c8; --s5: #7cc4a1;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: transparent; }
+  body { font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: var(--text); font-size: 16px; line-height: 1.5; }
+  button { font: inherit; touch-action: manipulation; }
+  .hidden { display: none !important; }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .spacer { flex: 1; }
+  .btn { appearance: none; border: 1px solid var(--border); background: var(--surface); color: var(--text); font-weight: 600; font-size: 15px;
+         padding: 9px 16px; border-radius: 12px; cursor: pointer; min-height: 44px; display: inline-flex; align-items: center; gap: 8px; }
+  .btn:hover { background: var(--surface-2); }
+  .btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .btn.green { background: var(--green); border-color: var(--green); color: #fff; }
+  .btn.ghost { background: transparent; border-color: transparent; color: var(--muted); }
+  .btn.sm { min-height: 36px; padding: 6px 12px; font-size: 14px; }
+  .btn[disabled] { opacity: .45; cursor: default; }
+  .badge { display: inline-block; font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: var(--surface-2); color: var(--muted); }
+  .badge.blue { background: var(--primary-soft); color: var(--primary); }
+  .badge.green { background: var(--green-soft); color: #1f7a52; }
+  .badge.red { background: var(--red-soft); color: var(--red); }
+  .note { border-radius: 12px; padding: 10px 14px; font-size: 14px; background: var(--amber-soft); color: var(--amber); margin-bottom: 12px; }
+  .note a { color: inherit; font-weight: 700; }
+  a { color: var(--primary); }
+
+  /* ---------- simulado ---------- */
+  .exam-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+  .prog { font-weight: 800; color: var(--navy); }
+  .timer { font-variant-numeric: tabular-nums; font-weight: 800; padding: 6px 12px; border-radius: 10px; background: var(--primary-soft); color: var(--navy); }
+  .timer.low { background: var(--red-soft); color: var(--red); }
+  .bar { height: 6px; background: var(--surface-2); border-radius: 6px; overflow: hidden; margin-bottom: 14px; }
+  .bar > div { height: 100%; background: var(--primary); border-radius: 6px; transition: width .2s; }
+  .qcard { background: var(--surface); border: 1px solid var(--border); border-radius: 18px; padding: 18px 20px; }
+  .meta { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+  .qtext { white-space: pre-line; font-size: 17.5px; line-height: 1.6; margin: 0 0 16px; }
+  .alts { display: flex; flex-direction: column; gap: 9px; }
+  .altw { display: flex; gap: 6px; }
+  .alt { flex: 1; display: flex; gap: 12px; align-items: flex-start; text-align: left; border: 1.5px solid var(--border); background: var(--surface);
+         color: var(--text); border-radius: 14px; padding: 11px 14px; font-size: 16.5px; line-height: 1.45; cursor: pointer; }
+  .alt .L { flex: none; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; background: var(--surface-2); font-size: 14px; }
+  .alt .t { flex: 1; padding-top: 3px; }
+  .alt.sel { border-color: var(--primary); background: var(--primary-soft); }
+  .alt.sel .L { background: var(--primary); color: #fff; }
+  .alt.ok { border-color: var(--green); background: var(--green-soft); }
+  .alt.ok .L { background: var(--green); color: #fff; }
+  .alt.ko { border-color: var(--red); background: var(--red-soft); }
+  .alt.ko .L { background: var(--red); color: #fff; }
+  .alt.struck .t { text-decoration: line-through; color: var(--muted); }
+  .strike { width: 44px; flex: none; border: 1px solid var(--border); background: var(--surface); border-radius: 14px; color: var(--muted); cursor: pointer; }
+  .strike.on { background: var(--surface-2); color: var(--red); }
+  .fb { margin-top: 12px; border-radius: 12px; padding: 10px 14px; font-weight: 700; }
+  .nav { display: flex; gap: 10px; margin-top: 14px; flex-wrap: wrap; }
+  .sheet { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 6px; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 12px; margin-bottom: 12px; }
+  .sheet button { min-height: 42px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); font-weight: 700; font-size: 14px; cursor: pointer; position: relative; color: var(--text); }
+  .sheet button.ans { background: var(--primary-soft); border-color: var(--primary); }
+  .sheet button.cur { outline: 2px solid var(--navy); outline-offset: 1px; }
+  .sheet button.flag::after { content: ''; position: absolute; top: 4px; right: 4px; width: 7px; height: 7px; border-radius: 50%; background: var(--green); }
+  .confirm { margin-top: 12px; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 14px 16px; }
+
+  /* ---------- bloco 60 min ---------- */
+  .bloco { display: grid; grid-template-columns: 190px 1fr; gap: 18px; align-items: center; }
+  @media (max-width: 640px) { .bloco { grid-template-columns: 1fr; } }
+  .dial { position: relative; width: 190px; height: 190px; margin: 0 auto; }
+  .dial svg { width: 190px; height: 190px; }
+  .dial .center { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; }
+  .dial .clock { font-size: 34px; font-weight: 800; color: var(--navy); font-variant-numeric: tabular-nums; line-height: 1; }
+  .dial .lbl { font-size: 13px; color: var(--muted); font-weight: 600; margin-top: 4px; }
+  .steps { display: flex; flex-direction: column; gap: 6px; }
+  .step { display: grid; grid-template-columns: 14px 54px 1fr; gap: 10px; align-items: center; padding: 7px 10px; border-radius: 12px; }
+  .step .dot { width: 12px; height: 12px; border-radius: 50%; }
+  .step .m { font-weight: 800; font-variant-numeric: tabular-nums; color: var(--navy); }
+  .step .d { font-size: 14px; }
+  .step .d b { display: block; font-size: 15px; }
+  .step .d span { color: var(--muted); }
+  .step.now { background: var(--primary-soft); }
+  .step.done { opacity: .55; }
+  input[type=text], textarea { font: inherit; font-size: 15px; color: var(--text); border: 1px solid var(--border); border-radius: 12px; padding: 9px 12px; background: var(--surface); width: 100%; }
+  textarea { min-height: 56px; resize: vertical; }
+
+  /* ---------- caderno ---------- */
+  .err { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 14px 16px; margin-bottom: 10px; }
+  .err details summary { cursor: pointer; color: var(--primary); font-weight: 600; font-size: 14px; margin: 6px 0; }
+  .err .alt-line { font-size: 14.5px; margin: 3px 0; }
+  .empty { color: var(--muted); padding: 10px 2px; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+// ===== Streamlit component protocol (v1, no build step) =====
+const ST = {
+  send(type, data) { window.parent.postMessage(Object.assign({ isStreamlitMessage: true, type }, data), '*'); },
+  ready() { this.send('streamlit:componentReady', { apiVersion: 1 }); },
+  height(h) { this.send('streamlit:setFrameHeight', { height: h }); },
+  value(v) { this.send('streamlit:setComponentValue', { value: v, dataType: 'json' }); },
+};
+const LS = {
+  get(k, d) { try { const v = localStorage.getItem('pcam2:' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem('pcam2:' + k, JSON.stringify(v)); } catch (e) {} },
+  del(k) { try { localStorage.removeItem('pcam2:' + k); } catch (e) {} },
+  bump() { this.set('rev', (this.get('rev', 0) || 0) + 1); },
+};
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const L5 = ['A', 'B', 'C', 'D', 'E'];
+const pdfUrl = q => `/app/static/${q.pdf}#page=${q.pagina}`;
+let ARGS = null, started = false;
+
+new ResizeObserver(() => ST.height(document.documentElement.scrollHeight + 4)).observe(document.body);
+
+window.addEventListener('message', ev => {
+  const d = ev.data;
+  if (!d || d.type !== 'streamlit:render') return;
+  ARGS = d.args || {};
+  const mode = ARGS.mode;
+  if (mode === 'bridge') return bridge();
+  if (started && ARGS.sid === started) return; // same instance: keep local UI state
+  started = ARGS.sid || true;
+  if (mode === 'simulado') return Sim.init();
+  if (mode === 'bloco') return Bloco.init();
+  if (mode === 'caderno') return Caderno.init();
+});
+ST.ready();
+
+// ===== bridge: hands localStorage data to Python, and restores backups =====
+function snapshot() {
+  return { rev: LS.get('rev', 0), historico: LS.get('historico', []), erros: LS.get('erros', {}), qstats: LS.get('qstats', {}), sessao: LS.get('sessao', null), crono: LS.get('crono', null) };
+}
+function bridge() {
+  ST.height(0);
+  if (ARGS.restore && ARGS.restore_id && LS.get('restored', null) !== ARGS.restore_id) {
+    const r = ARGS.restore;
+    if (r.historico) LS.set('historico', r.historico);
+    if (r.erros) LS.set('erros', r.erros);
+    if (r.qstats) LS.set('qstats', r.qstats);
+    if (r.crono) LS.set('crono', r.crono);
+    LS.set('restored', ARGS.restore_id); LS.bump();
+  }
+  if (ARGS.clear_session) { LS.del('sessao'); LS.bump(); }
+  const cw = ARGS.crono_write;
+  if (cw && cw.wid && (LS.get('crono', null) || {}).wid !== cw.wid) { LS.set('crono', cw); LS.bump(); }
+  const snap = snapshot();
+  if (snap.rev !== ARGS.known_rev) ST.value(snap);
+}
+
+// ===== simulado =====
+const Sim = {
+  S: null, byId: null, tmr: null,
+  init() {
+    const qs = ARGS.questoes || [];
+    this.byId = new Map(qs.map(q => [q.id, q]));
+    const saved = LS.get('sessao', null);
+    if (saved && saved.key === ARGS.sid && !saved.finished) this.S = saved;
+    else {
+      this.S = { key: ARGS.sid, ids: qs.map(q => q.id), answers: {}, flags: {}, struck: {}, idx: 0,
+                 modo: ARGS.modo, cargo: ARGS.cargo, corr: ARGS.corr, limitMin: ARGS.limit_min || 0,
+                 startedAt: Date.now(), finished: false };
+      this.save();
+    }
+    this.render();
+  },
+  save() { LS.set('sessao', this.S); },
+  render() {
+    const S = this.S, q = this.byId.get(S.ids[S.idx]), n = S.ids.length, answered = Object.keys(S.answers).length;
+    const my = S.answers[q.id], reveal = S.corr === 'imediata' && my, st = S.struck[q.id] || {};
+    let notes = '';
+    if (q.figura) notes += `<div class="note">Esta questão tem gráfico, figura ou trecho destacado que não aparece aqui. <a href="${pdfUrl(q)}" target="_blank">Abrir a prova original (p. ${q.pagina})</a></div>`;
+    else if (q.formula) notes += `<div class="note">Fórmulas, frações ou índices químicos podem ter saído desformatados. <a href="${pdfUrl(q)}" target="_blank">Conferir na prova original (p. ${q.pagina})</a></div>`;
+    if (q.anulada) notes += `<div class="note">Questão <b>anulada</b> pela banca. Ela não conta na nota.</div>`;
+    $('#root').innerHTML = `
+      <div class="exam-top">
+        <span class="prog">Questão ${S.idx + 1} de ${n}</span>
+        <span class="timer" id="tm"></span>
+        <span class="badge blue">${answered} respondidas</span>
+        <span class="spacer"></span>
+        <button class="btn sm" id="bSheet">Cartão-resposta</button>
+        <button class="btn sm primary" id="bEnd">Entregar</button>
+      </div>
+      <div class="bar"><div style="width:${answered / n * 100}%"></div></div>
+      <div class="sheet ${this.sheetOpen ? '' : 'hidden'}" id="sheet">${S.ids.map((id, i) =>
+        `<button data-i="${i}" class="${S.answers[id] ? 'ans' : ''} ${S.flags[id] ? 'flag' : ''} ${i === S.idx ? 'cur' : ''}">${i + 1}</button>`).join('')}</div>
+      <div class="qcard">
+        <div class="meta"><span class="badge blue">${esc(q.cargo)} · Q${q.n}</span><span class="badge">${esc(q.disciplina)}</span><span class="badge">${esc(q.assunto)}</span></div>
+        ${notes}
+        <p class="qtext">${esc(q.enunciado)}</p>
+        <div class="alts">${q.alternativas.map((a, i) => {
+          const L = L5[i]; let c = '';
+          if (reveal) { if (L === q.gabarito) c = 'ok'; else if (L === my) c = 'ko'; } else if (L === my) c = 'sel';
+          if (st[L]) c += ' struck';
+          return `<div class="altw"><button class="alt ${c}" data-l="${L}" ${reveal ? 'disabled' : ''}><span class="L">${L}</span><span class="t">${esc(a)}</span></button>
+                  <button class="strike ${st[L] ? 'on' : ''}" data-s="${L}" aria-label="Riscar ${L}">✕</button></div>`;
+        }).join('')}</div>
+        ${reveal ? `<div class="fb" style="background:${q.anulada ? 'var(--amber-soft)' : my === q.gabarito ? 'var(--green-soft)' : 'var(--red-soft)'};color:${q.anulada ? 'var(--amber)' : my === q.gabarito ? '#1f7a52' : 'var(--red)'}">
+            ${q.anulada ? 'Questão anulada.' : my === q.gabarito ? '✓ Correta' : '✕ Errada. Gabarito: ' + q.gabarito}
+            · <a href="${pdfUrl(q)}" target="_blank">prova original</a></div>` : ''}
+      </div>
+      <div class="nav">
+        <button class="btn" id="bPrev" ${S.idx === 0 ? 'disabled' : ''}>← Anterior</button>
+        <button class="btn ghost" id="bFlag">${S.flags[q.id] ? '● Marcada para revisar' : '○ Marcar para revisar'}</button>
+        <span class="spacer"></span>
+        <button class="btn primary" id="bNext">${S.idx === n - 1 ? 'Entregar' : 'Próxima →'}</button>
+      </div>
+      <div class="confirm hidden" id="conf">
+        <p style="margin:0 0 10px"><b id="confTxt"></b></p>
+        <div class="row"><button class="btn green" id="bOk">Entregar e corrigir</button><button class="btn" id="bBack">Continuar respondendo</button></div>
+      </div>`;
+    document.querySelectorAll('.alt').forEach(b => b.onclick = () => {
+      const L = b.dataset.l;
+      if (S.answers[q.id] === L && S.corr !== 'imediata') delete S.answers[q.id]; else S.answers[q.id] = L;
+      this.save(); this.render();
+    });
+    document.querySelectorAll('.strike').forEach(b => b.onclick = () => { S.struck[q.id] = S.struck[q.id] || {}; S.struck[q.id][b.dataset.s] = !S.struck[q.id][b.dataset.s]; this.save(); this.render(); });
+    document.querySelectorAll('#sheet button').forEach(b => b.onclick = () => { S.idx = +b.dataset.i; this.save(); this.render(); });
+    $('#bSheet').onclick = () => { this.sheetOpen = !this.sheetOpen; this.render(); };
+    $('#bPrev').onclick = () => { S.idx--; this.save(); this.render(); this.top(); };
+    $('#bNext').onclick = () => { if (S.idx < n - 1) { S.idx++; this.save(); this.render(); this.top(); } else this.ask(); };
+    $('#bFlag').onclick = () => { S.flags[q.id] = !S.flags[q.id]; this.save(); this.render(); };
+    $('#bEnd').onclick = () => this.ask();
+    $('#bBack').onclick = () => $('#conf').classList.add('hidden');
+    $('#bOk').onclick = () => this.finish();
+    this.tick();
+  },
+  top() { try { window.parent.scrollTo({ top: 0 }); } catch (e) {} window.scrollTo(0, 0); },
+  ask() {
+    const blank = this.S.ids.length - Object.keys(this.S.answers).length;
+    $('#confTxt').textContent = blank ? `Você deixou ${blank} questão(ões) em branco. Entregar mesmo assim?` : 'Entregar o simulado e ver a correção?';
+    $('#conf').classList.remove('hidden');
+    $('#conf').scrollIntoView({ block: 'center' });
+  },
+  tick() {
+    const S = this.S; if (!S || S.finished) return;
+    const el = $('#tm'); if (!el) return;
+    const sec = Math.floor((Date.now() - S.startedAt) / 1000);
+    if (S.limitMin) {
+      const left = S.limitMin * 60 - sec;
+      el.textContent = '⏱ ' + clock(Math.max(0, left)) + ' restantes';
+      el.classList.toggle('low', left < 15 * 60);
+      if (left <= 0) return this.finish();
+    } else el.textContent = '⏱ ' + clock(sec);
+    clearTimeout(this.tmr); this.tmr = setTimeout(() => this.tick(), 1000);
+  },
+  finish() {
+    clearTimeout(this.tmr);
+    const S = this.S; S.finished = true; S.endedAt = Date.now();
+    const qs = S.ids.map(id => this.byId.get(id)), graded = qs.filter(q => !q.anulada);
+    const ok = q => S.answers[q.id] === q.gabarito;
+    const minutos = Math.max(1, Math.round((S.endedAt - S.startedAt) / 60000));
+    // per-question stats
+    const qst = LS.get('qstats', {});
+    for (const q of graded) { const r = qst[q.id] || { t: 0, a: 0 }; r.t++; if (ok(q)) r.a++; r.u = S.endedAt; qst[q.id] = r; }
+    LS.set('qstats', qst);
+    // error notebook
+    const errs = LS.get('erros', {});
+    for (const q of graded) {
+      if (!ok(q)) { errs[q.id] = Object.assign({ nota: '', vezes: 0, revisao: 0 }, errs[q.id] || {}, { ultimo: S.endedAt }); errs[q.id].vezes++; }
+      else if (errs[q.id]) errs[q.id].revisao = (errs[q.id].revisao || 0) + 1;
+    }
+    LS.set('erros', errs);
+    const acertos = graded.filter(ok).length;
+    const hist = LS.get('historico', []);
+    hist.push({ tipo: 'simulado', data: S.endedAt, modo: S.modo, cargo: S.cargo, total: graded.length, acertos, minutos });
+    LS.set('historico', hist.slice(-500));
+    LS.del('sessao'); LS.bump();
+    $('#root').innerHTML = `<div class="qcard"><b>Simulado entregue.</b> Carregando a correção…</div>`;
+    ST.value({ type: 'result', key: S.key, ids: S.ids, answers: S.answers, minutos, modo: S.modo, cargo: S.cargo, flags: S.flags });
+  },
+};
+function clock(s) { const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return (h ? h + ':' : '') + String(m).padStart(2, '0') + ':' + String(x).padStart(2, '0'); }
+
+// ===== bloco de estudo (60 min) =====
+const Bloco = {
+  steps: [
+    [5, 'Lembrar sem olhar', 'Folha em branco: escreva tudo o que lembra do tópico.', 'var(--s1)'],
+    [10, 'Questões primeiro', 'Sem consultar. Errou, marque.', 'var(--s2)'],
+    [25, 'Teoria só no buraco', 'Lei seca dos artigos. Regra, exceção e pegadinha com suas palavras.', 'var(--s3)'],
+    [15, 'Questões de novo', 'Refaça as erradas e faça novas.', 'var(--s4)'],
+    [5, 'Fechar o bloco', 'Caderno de Erros: o erro e a correção em uma linha.', 'var(--s5)'],
+  ],
+  st: null, tmr: null,
+  init() {
+    this.st = LS.get('bloco', { running: false, startedAt: 0, elapsed: 0, topico: '' });
+    this.render();
+  },
+  elapsed() { const s = this.st; return s.elapsed + (s.running ? (Date.now() - s.startedAt) / 1000 : 0); },
+  stepAt(sec) { let acc = 0; for (let i = 0; i < 5; i++) { acc += this.steps[i][0] * 60; if (sec < acc) return i; } return 5; },
+  save() { LS.set('bloco', this.st); },
+  beep() {
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      [0, .25].forEach(t => { const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = 880; o.connect(g); g.connect(ctx.destination);
+        g.gain.setValueAtTime(.18, ctx.currentTime + t); g.gain.exponentialRampToValueAtTime(.001, ctx.currentTime + t + .2); o.start(ctx.currentTime + t); o.stop(ctx.currentTime + t + .22); });
+    } catch (e) {}
+  },
+  render() {
+    const sec = this.elapsed(), cur = this.stepAt(sec), total = 3600;
+    // dial arcs
+    const R = 80, C = 95, W = 16; let acc = 0, arcs = '';
+    const pt = (m, r) => { const a = m / 60 * 2 * Math.PI - Math.PI / 2; return [C + r * Math.cos(a), C + r * Math.sin(a)]; };
+    for (const [len, , , color] of this.steps) {
+      const [x1, y1] = pt(acc + .3, R), [x2, y2] = pt(acc + len - .3, R);
+      arcs += `<path d="M${x1} ${y1} A${R} ${R} 0 ${len > 30 ? 1 : 0} 1 ${x2} ${y2}" fill="none" stroke="${color}" stroke-width="${W}" opacity=".28"/>`;
+      acc += len;
+    }
+    // progress arc on top
+    const pm = Math.min(sec / 60, 59.99);
+    if (pm > 0.05) {
+      let a2 = 0, prog = '';
+      for (const [len, , , color] of this.steps) {
+        const s0 = a2, s1 = Math.min(a2 + len, pm);
+        if (s1 > s0 + .3) { const [x1, y1] = pt(s0 + .3, R), [x2, y2] = pt(s1 - (s1 === a2 + len ? .3 : 0), R);
+          prog += `<path d="M${x1} ${y1} A${R} ${R} 0 ${s1 - s0 > 30 ? 1 : 0} 1 ${x2} ${y2}" fill="none" stroke="${color}" stroke-width="${W}" stroke-linecap="butt"/>`; }
+        a2 += len; if (a2 >= pm) break;
+      }
+      arcs += prog;
+    }
+    const stepLeft = cur < 5 ? this.steps.slice(0, cur + 1).reduce((a, s) => a + s[0] * 60, 0) - sec : 0;
+    $('#root').innerHTML = `
+      <div class="bloco">
+        <div class="dial"><svg viewBox="0 0 190 190">${arcs}</svg>
+          <div class="center"><div><div class="clock">${cur < 5 ? clock(Math.ceil(stepLeft)) : 'Fim'}</div><div class="lbl">${cur < 5 ? 'nesta etapa' : 'bloco concluído'}</div></div></div></div>
+        <div>
+          <div class="steps">${this.steps.map(([m, t, d, color], i) => `
+            <div class="step ${i === cur && (this.st.running || sec > 0) ? 'now' : ''} ${i < cur ? 'done' : ''}">
+              <span class="dot" style="background:${color}"></span><span class="m">${m} min</span>
+              <span class="d"><b>${t}</b>${i === cur ? `<span>${d}</span>` : ''}</span></div>`).join('')}</div>
+          <div class="row" style="margin-top:10px">
+            <input type="text" id="top" placeholder="Tópico deste bloco (ex.: Prisões e medidas cautelares)" value="${esc(this.st.topico)}" style="flex:1;min-width:200px">
+          </div>
+          <div class="row" style="margin-top:10px">
+            ${this.st.running ? '<button class="btn" id="bPause">⏸ Pausar</button>' : `<button class="btn primary" id="bGo">▶ ${sec > 0 && cur < 5 ? 'Continuar' : 'Iniciar bloco'}</button>`}
+            ${cur < 4 ? '<button class="btn ghost" id="bSkip">Pular etapa</button>' : ''}
+            ${sec > 0 ? '<button class="btn ghost" id="bReset">Zerar</button>' : ''}
+            <span class="spacer"></span>
+            ${sec >= 60 ? `<button class="btn green" id="bLog">✓ Registrar bloco (${Math.round(sec / 60)} min)</button>` : ''}
+          </div>
+          <div id="msg" style="font-size:14px;color:var(--muted);margin-top:6px"></div>
+        </div>
+      </div>`;
+    $('#top').oninput = e => { this.st.topico = e.target.value; this.save(); };
+    const go = $('#bGo'); if (go) go.onclick = () => { if (cur >= 5) { this.st.elapsed = 0; } this.st.running = true; this.st.startedAt = Date.now(); this.lastStep = this.stepAt(this.elapsed()); this.save(); this.render(); };
+    const pa = $('#bPause'); if (pa) pa.onclick = () => { this.st.elapsed = this.elapsed(); this.st.running = false; this.save(); this.render(); };
+    const sk = $('#bSkip'); if (sk) sk.onclick = () => { const end = this.steps.slice(0, cur + 1).reduce((a, s) => a + s[0] * 60, 0); this.st.elapsed = end; this.st.startedAt = Date.now(); this.save(); this.render(); };
+    const rs = $('#bReset'); if (rs) rs.onclick = () => { this.st = { running: false, startedAt: 0, elapsed: 0, topico: this.st.topico }; this.save(); this.render(); };
+    const lg = $('#bLog'); if (lg) lg.onclick = () => {
+      const min = Math.round(this.elapsed() / 60);
+      const h = LS.get('historico', []); h.push({ tipo: 'bloco', data: Date.now(), minutos: min, topico: this.st.topico || '' }); LS.set('historico', h.slice(-500)); LS.bump();
+      this.st = { running: false, startedAt: 0, elapsed: 0, topico: '' }; this.save(); this.render();
+      $('#msg').textContent = `Bloco de ${min} min registrado. Ele aparece no painel quando você mudar de página ou atualizar.`;
+    };
+    clearTimeout(this.tmr);
+    if (this.st.running) {
+      if (this.lastStep != null && cur !== this.lastStep) this.beep();
+      this.lastStep = cur;
+      if (cur >= 5) { this.st.elapsed = total; this.st.running = false; this.save(); this.beep(); }
+      this.tmr = setTimeout(() => this.render(), 1000);
+    }
+  },
+};
+
+// ===== caderno de erros =====
+const Caderno = {
+  init() {
+    const byId = new Map((ARGS.questoes || []).map(q => [q.id, q]));
+    const errs = LS.get('erros', {});
+    const filtro = ARGS.cargo_filter || [];
+    const ids = Object.keys(errs).filter(id => byId.has(id) && (!filtro.length || filtro.includes(byId.get(id).cargo)))
+      .sort((a, b) => (errs[b].ultimo || 0) - (errs[a].ultimo || 0));
+    if (!ids.length) { $('#root').innerHTML = '<div class="empty">Seu Caderno de Erros está vazio. As questões que você errar nos simulados entram aqui automaticamente.</div>'; return; }
+    $('#root').innerHTML = `<div class="row" style="margin-bottom:10px"><span class="badge blue">${ids.length} questões</span><span class="spacer"></span>
+        <button class="btn sm" id="bCopy">Copiar caderno (texto)</button></div>` +
+      ids.map(id => { const q = byId.get(id), e = errs[id];
+        return `<div class="err" data-id="${id}">
+          <div class="row"><b>${esc(q.cargo)} · Q${q.n}</b><span class="badge">${esc(q.disciplina)}</span><span class="badge">${esc(q.assunto)}</span>
+            <span class="spacer"></span><span class="badge red">errou ${e.vezes}×</span>${e.revisao ? `<span class="badge green">acertou depois ${e.revisao}×</span>` : ''}
+            <button class="btn sm ghost" data-rm="${id}">Remover</button></div>
+          <details><summary>Ver questão e gabarito</summary>
+            <p style="white-space:pre-line;margin:6px 0 8px">${esc(q.enunciado)}</p>
+            ${q.alternativas.map((a, i) => `<div class="alt-line" style="${L5[i] === q.gabarito ? 'color:#1f7a52;font-weight:700' : ''}">(${L5[i]}) ${esc(a)}</div>`).join('')}
+            <div class="alt-line"><b>Gabarito: ${q.gabarito || 'anulada'}</b> · <a href="${pdfUrl(q)}" target="_blank">prova original p. ${q.pagina}</a></div>
+          </details>
+          <textarea data-note="${id}" placeholder="O erro e a correção, em uma linha. Ex.: Art. 5º, XI — casa: à noite só flagrante/desastre/socorro; de dia, ordem judicial.">${esc(e.nota || '')}</textarea>
+        </div>`; }).join('');
+    document.querySelectorAll('textarea[data-note]').forEach(t => t.oninput = () => { const e = LS.get('erros', {}); if (e[t.dataset.note]) { e[t.dataset.note].nota = t.value; LS.set('erros', e); } });
+    document.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { const e = LS.get('erros', {}); delete e[b.dataset.rm]; LS.set('erros', e); LS.bump(); this.init(); });
+    $('#bCopy').onclick = async () => {
+      const e = LS.get('erros', {});
+      const txt = ids.filter(id => e[id]).map(id => { const q = byId.get(id); return `[${q.disciplina} · ${q.assunto}] ${q.cargo} Q${q.n} (gab. ${q.gabarito || 'anulada'}): ${e[id].nota || '(sem nota)'}`; }).join('\n');
+      try { await navigator.clipboard.writeText(txt); $('#bCopy').textContent = 'Copiado ✓'; } catch (err) { $('#bCopy').textContent = 'Não foi possível copiar'; }
+    };
+  },
+};
+</script>
+</body>
+</html>

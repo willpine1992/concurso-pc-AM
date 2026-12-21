@@ -1,0 +1,31 @@
+# Estudo PC-AM: Investigador e Perito Criminal (Química)
+
+Dashboard em Python (Streamlit) com as questões reais da prova FGV 2022.
+
+| Página | O que tem |
+|---|---|
+| **Painel** | KPIs, um timer do bloco de 60 min (5/10/25/15/5, com bipe), o que estudar agora, a evolução do acerto, o acerto por disciplina, a constância e um backup |
+| **Cronograma** | Plano dia a dia até a data da prova em 3 fases (Base, Aprofundar, Reta final): blocos de 60 min pelo peso de cada assunto, simulado semanal, marcar como feito, replanejar atrasados e exportar para o Calendário (.ics) |
+| **O que cai** | O peso por disciplina, um mapa dos assuntos, o que vale para as duas provas e uma tabela com filtro, links do YouTube e "Treinar selecionados" |
+| **Simulado** | Prova completa (4h30), por assunto, aleatório ou meus erros. Tem cronômetro, cartão-resposta, marcar para revisar, riscar alternativa e correção na hora ou no final |
+| **Caderno de Erros** | Uma anotação por erro, a questão com o gabarito e um link para a página da prova original |
+
+## Rodar no computador
+```
+pip install -r requirements.txt
+streamlit run app.py
+```
+
+## Publicar grátis para usar no iPad (Streamlit Community Cloud)
+1. Crie um repositório no GitHub (pode ser privado) e envie esta pasta inteira (`pcam-dashboard`).
+2. Entre em https://share.streamlit.io com a conta do GitHub. Toque em **Create app**, escolha o repositório, a branch `main` e o arquivo `app.py`, e depois **Deploy**.
+3. No iPad, abra o link no Safari. Toque em Compartilhar e depois em **Adicionar à Tela de Início**.
+
+## Onde fica o progresso
+O progresso (respostas, Caderno de Erros, blocos, cronograma e simulado em andamento) fica salvo **no navegador do aparelho** (localStorage), não no servidor.
+Para levar o progresso para outro aparelho, use **Painel → Backup**: baixe o arquivo em um aparelho e restaure no outro.
+Um app parado no Streamlit Cloud "dorme" depois de alguns dias. É só tocar em "wake up", e nada se perde.
+
+## Dados
+O arquivo `data/questoes.json` traz 80 questões de Investigador e 80 de Perito Criminal Química, com o gabarito definitivo e as anuladas marcadas.
+Os PDFs originais ficam em `static/`. A corte usada é a do edital: 48 de 80.
