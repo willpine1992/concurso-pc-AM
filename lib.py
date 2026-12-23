@@ -124,6 +124,12 @@ div[data-testid="stSegmentedControl"] button, div[data-testid="stPills"] button 
        font-size: .76rem; line-height: 1.28; color: #1c2b39; box-shadow: 0 1px 2px rgba(14,58,91,0.05); }
 .blk .d { color: var(--c); font-size: .68rem; font-weight: 700; margin-bottom: 1px; }
 .blk.ok { opacity: .5; text-decoration: line-through; }
+/* cronograma: block trail */
+.seq { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 8px; margin-top: 6px; }
+.seq .blk { margin: 0; min-height: 64px; }
+.seq .blk .n { float: right; color: #8a9aab; font-weight: 700; font-size: .68rem; }
+.seq .blk.next { outline: 2px solid #1a6fa0; outline-offset: 1px; }
+.seq .blk.skip { background: #fdf3f2; }
 </style>
 """
 
@@ -290,3 +296,35 @@ def kv_save(k: str, v: dict):
     v = dict(v)
     v["wid"] = new_sid()
     st.session_state.setdefault("kv_write", {})[k] = (v["wid"], v)
+
+
+def seq_page(slots: list, done: dict, ss_key: str, cor, rotulo, por_pagina: int = 24):
+    """Numbered block trail, one page at a time. Opens on the page holding the next block."""
+    ult = max((s["n"] for s in slots if s["id"] in done), default=0)
+    pend = [s["n"] for s in slots if s["id"] not in done]
+    nxt = next((n for n in pend if n > ult), pend[0] if pend else len(slots))
+    n_pag = max(1, -(-len(slots) // por_pagina))
+    pag = st.session_state.get(ss_key, (nxt - 1) // por_pagina)
+    pag = min(max(pag, 0), n_pag - 1)
+    ini = pag * por_pagina
+    t1, t2 = st.columns([3, 2], vertical_alignment="center")
+    with t1:
+        card_title(f"Blocos {ini + 1} a {min(ini + por_pagina, len(slots))} de {len(slots)}",
+                   "Siga na ordem. Contorno azul = próximo · riscado = feito · fundo rosado = pulado.")
+    with t2:
+        b1, b2, b3 = st.columns(3)
+        if b1.button("◀", width="stretch", key=f"{ss_key}_prev", disabled=pag == 0):
+            st.session_state[ss_key] = pag - 1
+            st.rerun()
+        if b2.button("Próximo", width="stretch", key=f"{ss_key}_now"):
+            st.session_state.pop(ss_key, None)
+            st.rerun()
+        if b3.button("▶", width="stretch", key=f"{ss_key}_next", disabled=pag >= n_pag - 1):
+            st.session_state[ss_key] = pag + 1
+            st.rerun()
+    cells = []
+    for s in slots[ini:ini + por_pagina]:
+        cls = "blk" + (" ok" if s["id"] in done else (" next" if s["n"] == nxt else (" skip" if s["n"] < ult else "")))
+        cells.append(f"<div class='{cls}' style='--c:{cor(s)}'><span class='n'>#{s['n']}</span>"
+                     f"<div class='d'>{rotulo(s)}</div>{s['titulo']}</div>")
+    st.markdown(f"<div class='seq'>{''.join(cells)}</div>", unsafe_allow_html=True)

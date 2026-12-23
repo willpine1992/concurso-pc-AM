@@ -1,5 +1,4 @@
 from collections import defaultdict
-from datetime import date, datetime, timedelta, timezone
 
 import plotly.graph_objects as go
 import streamlit as st
@@ -10,10 +9,20 @@ import lib
 
 ss = st.session_state
 data = lib.store()
-cfg = lib.kv_get(data, "mbase")
-if cfg and "blocos" not in cfg:  # erased
-    cfg = None
-HOJE = datetime.now(timezone(timedelta(hours=-4))).date()
+
+
+def carregar(d: dict) -> dict | None:
+    c = lib.kv_get(d, "mbase")
+    if not c or "ciclos" not in c:  # none or erased
+        return None
+    if "rev_cada" not in c:  # old date-based plan: keep the topics already done, drop date-keyed marks
+        c = {"ciclos": c["ciclos"], "rev_cada": 10, "done": {}, "feitos": c.get("feitos", []),
+             "done_antes": c.get("done_antes", 0) + len(c.get("done", {}))}
+    return c
+
+
+cfg = carregar(data)
+REV_CADA = [6, 10, 14]
 BASE = conteudo.BASE
 LABEL = {d: v[0] for d, v in BASE.items()}
 NO_BANCO = {f"{q['disciplina']} · {q['assunto']}" for q in lib.questions()}
@@ -23,14 +32,10 @@ for q in lib.questions():
 CICLO = {1: ("Teoria", "Estudo"), 2: ("Revisão + questões", "Revisão")}
 
 
-def ddmm(d: date) -> str:
-    return f"{d:%d/%m}"
-
-
 # ---------------------------------------------------------------- plan generation
 def gerar(cfg: dict) -> list[dict]:
-    """Cycle 1: one theory block per topic. Cycle 2: one review+questions block per topic.
-    Subjects are interleaved in proportion to their number of topics; the review day holds the weekly review."""
+    """Numbered blocks, no dates. Cycle 1: one theory block per topic. Cycle 2: one review+questions block per topic.
+    Subjects are interleaved in proportion to their number of topics; a mixed-questions + review pair every `rev_cada` blocks."""
     feitos = set(cfg.get("feitos", []))
     peso = {d: len(t) for d, (_, t) in BASE.items()}
     seq = []
@@ -47,39 +52,30 @@ def gerar(cfg: dict) -> list[dict]:
             nome, tipo = CICLO[ciclo]
             seq.append({"tipo": tipo, "ciclo": ciclo, "disciplina": d, "assunto": t, "key": f"{ciclo}|{d} · {t}",
                         "titulo": t if ciclo == 1 else f"Revisão: {t}"})
-    ini = date.fromisoformat(cfg["inicio"])
-    dias, dia_rev, blocos = set(cfg["dias"]), cfg["dia_rev"], int(cfg["blocos"])
-    slots, i, d, semana_vazia = [], 0, ini, 0
-    while i < len(seq) and d < ini + timedelta(days=3 * 366):
-        day = []
-        if d.weekday() in dias:
-            if d.weekday() == dia_rev and d != ini:
-                day.append({"tipo": "Simulado", "ciclo": 0, "disciplina": "", "assunto": "", "key": "rev",
-                            "titulo": "Questões mistas das matérias da semana",
-                            "detalhe": "Simulado aleatório de 20 questões e depois anote os erros no Caderno de Erros."})
-                day.append({"tipo": "Revisão", "ciclo": 0, "disciplina": "", "assunto": "", "key": "revsem",
-                            "titulo": "Revisão da semana: folha em branco",
-                            "detalhe": "Para cada assunto da semana, escreva de memória o que lembra e confira no resumo. O que errar vai para o Caderno."})
-            else:
-                for _ in range(blocos):
-                    if i < len(seq):
-                        day.append(dict(seq[i]))
-                        i += 1
-        for k, s in enumerate(day):
-            s["id"] = f"{d.isoformat()}#{k}"
-            s["data"] = d
-            s.setdefault("detalhe", crono.DETALHE["Estudo"] if s["tipo"] == "Estudo" else
-                         "Releia o resumo, refaça as questões do assunto e as do Caderno de Erros, e assista a uma aula curta do ponto fraco.")
-            slots.append(s)
-        d += timedelta(days=1)
-    return slots
+    out, n_est = [], 0
+    for u in seq:
+        out.append(u)
+        n_est += 1
+        if n_est % int(cfg.get("rev_cada", 10)) == 0 or n_est == len(seq):
+            out.append({"tipo": "Simulado", "ciclo": 0, "disciplina": "", "assunto": "", "key": "rev",
+                        "titulo": "Questões mistas das matérias base",
+                        "detalhe": "Simulado de 20 questões das matérias base e depois anote os erros no Caderno de Erros."})
+            out.append({"tipo": "Revisão", "ciclo": 0, "disciplina": "", "assunto": "", "key": "revsem",
+                        "titulo": "Revisão: folha em branco",
+                        "detalhe": "Para cada assunto dos últimos blocos, escreva de memória o que lembra e confira no resumo. O que errar vai para o Caderno."})
+    for n, u in enumerate(out, 1):
+        u["n"] = n
+        u["id"] = f"b{n}"
+        u.setdefault("detalhe", crono.DETALHE["Estudo"] if u["tipo"] == "Estudo" else
+                     "Releia o resumo, refaça as questões do assunto e as do Caderno de Erros, e assista a uma aula curta do ponto fraco.")
+    return out
 
 
-def toggle(sid: str):
-    c = lib.kv_get(ss.get("store", lib.EMPTY), "mbase")
+def toggle(sid: str, titulo: str):
+    c = carregar(ss.get("store", lib.EMPTY))
     done = dict(c.get("done", {}))
     if ss.get(f"mb_chk_{sid}"):
-        done[sid] = 1
+        done[sid] = titulo
     else:
         done.pop(sid, None)
     lib.kv_save("mbase", {**c, "done": done})
@@ -88,41 +84,29 @@ def toggle(sid: str):
 def config_ui(base: dict, key: str) -> dict | None:
     c1, c2 = st.columns(2, gap="large")
     with c1:
-        st.markdown("**Blocos de 60 min por dia**")
-        blocos = st.segmented_control("Blocos", [1, 2, 3, 4], default=base["blocos"], key=f"{key}_bl",
-                                      format_func=lambda n: f"{n} ({n}h)", label_visibility="collapsed") or base["blocos"]
         st.markdown("**Quantas passadas pelo conteúdo**")
         ciclos = st.segmented_control("Ciclos", [1, 2], default=base.get("ciclos", 2), key=f"{key}_ci",
                                       format_func=lambda n: "1 (só teoria)" if n == 1 else "2 (teoria + revisão)",
                                       label_visibility="collapsed") or 2
-        st.markdown("**Começar em**")
-        inicio = st.date_input("Início", value=date.fromisoformat(base["inicio"]), format="DD/MM/YYYY", key=f"{key}_ini",
-                               label_visibility="collapsed")
     with c2:
-        st.markdown("**Dias de estudo**")
-        dias = st.pills("Dias", list(range(7)), default=base["dias"], selection_mode="multi", key=f"{key}_dias",
-                        format_func=lambda i: crono.DIAS[i], label_visibility="collapsed") or []
-        st.markdown("**Dia da revisão semanal** (questões mistas + revisão, sem matéria nova)")
-        opts = sorted(dias) or [5]
-        dia_rev = st.segmented_control("Revisão", opts, default=base["dia_rev"] if base["dia_rev"] in opts else opts[-1],
-                                       key=f"{key}_rev", format_func=lambda i: crono.DIAS[i], label_visibility="collapsed")
-    if len(dias) < 2:
-        st.warning("Escolha pelo menos 2 dias de estudo.", icon=":material/info:")
-        return None
-    if st.button("Salvar e gerar o cronograma das matérias base", type="primary", icon=":material/calendar_month:", key=f"{key}_go"):
-        return {**base, "blocos": int(blocos), "ciclos": int(ciclos), "inicio": inicio.isoformat(), "dias": sorted(dias),
-                "dia_rev": dia_rev if dia_rev is not None else opts[-1]}
+        st.markdown("**Questões mistas + revisão a cada**")
+        rev = st.segmented_control("Revisão", REV_CADA, default=base.get("rev_cada", 10), key=f"{key}_rev",
+                                   format_func=lambda n: f"{n} blocos", label_visibility="collapsed") or 10
+    n = sum(len(t) for _, t in BASE.values()) * ciclos
+    st.caption(f"{n} blocos de matéria + as revisões, em ordem e sem datas: sempre que sentar para estudar, faça o próximo. "
+               f"Como referência, a 2 blocos por dia, 6 dias por semana, são cerca de {n / 12:.0f} semanas.")
+    if st.button("Salvar e gerar o cronograma das matérias base", type="primary", icon=":material/format_list_numbered:", key=f"{key}_go"):
+        return {**base, "ciclos": int(ciclos), "rev_cada": int(rev)}
     return None
 
 
-def slot_row(s: dict, key: str, done: dict, show_date: bool = False):
+def slot_row(s: dict, key: str, done: dict):
     cor = conteudo.BASE_COR.get(s["disciplina"], lib.NAVY)
     c1, c2 = st.columns([5, 1.7], vertical_alignment="top")
     with c1:
-        st.checkbox(f"**{s['titulo']}**", value=s["id"] in done, key=f"mb_chk_{s['id']}", on_change=toggle, args=(s["id"],))
+        st.checkbox(f"**#{s['n']} · {s['titulo']}**", value=s["id"] in done, key=f"mb_chk_{s['id']}", on_change=toggle,
+                    args=(s["id"], s["titulo"]))
         pills = []
-        if show_date:
-            pills.append(f"<span class='pill r'>{crono.DIAS[s['data'].weekday()]} {ddmm(s['data'])}</span>")
         if s["disciplina"]:
             pills.append(f"<span class='pill' style='background:{cor}1a;color:{cor}'>{LABEL[s['disciplina']]}</span>")
         pills.append(f"<span class='pill g'>{s['tipo']}</span>")
@@ -177,53 +161,43 @@ with tab_plan:
     if not cfg:
         with lib.card("mb_novo"):
             lib.card_title("Monte o cronograma das matérias base",
-                           "Cada bloco de 60 min é um tópico. As 7 matérias se alternam ao longo da semana, e um dia fica para revisão.")
-            new = config_ui({"blocos": 2, "ciclos": 2, "inicio": HOJE.isoformat(), "dias": [0, 1, 2, 3, 4, 5], "dia_rev": 5,
-                             "done": {}, "feitos": [], "done_antes": 0}, "mbnovo")
+                           "Uma trilha de blocos de 60 min, um tópico por bloco. As 7 matérias se alternam, sem datas.")
+            new = config_ui({"ciclos": 2, "rev_cada": 10, "done": {}, "feitos": [], "done_antes": 0}, "mbnovo")
             if new:
                 lib.kv_save("mbase", new)
                 st.rerun()
     else:
         slots = gerar(cfg)
         done = cfg.get("done", {})
-        by_day = defaultdict(list)
-        for s in slots:
-            by_day[s["data"]].append(s)
-        fim = slots[-1]["data"] if slots else HOJE
-        atrasados = [s for s in slots if s["data"] < HOJE and s["id"] not in done]
-        n_done = sum(1 for s in slots if s["id"] in done)
-        ciclo_hoje = next((s["ciclo"] for s in slots if s["data"] >= HOJE and s["ciclo"]), 2)
+        pend = [s for s in slots if s["id"] not in done]
+        ult = max((s["n"] for s in slots if s["id"] in done), default=0)
+        nxt = next((s for s in pend if s["n"] > ult), pend[0] if pend else None)
+        pulados = [s for s in pend if s["n"] < ult]
+        n_done = len(slots) - len(pend)
+        ciclo_at = next((s["ciclo"] for s in slots if nxt and s["n"] >= nxt["n"] and s["ciclo"]), int(cfg.get("ciclos", 2)))
         lib.kpis([
-            ("Fim previsto", ddmm(fim) + f"/{fim:%y}", f"{(fim - HOJE).days // 7} semanas a partir de hoje", lib.NAVY),
-            ("Passada atual", CICLO[ciclo_hoje][0], f"{cfg.get('ciclos', 2)} passada(s) no total", lib.BLUE),
-            ("Blocos feitos", f"{n_done} / {len(slots)}", f"{n_done / len(slots) * 100:.0f}% do plano" if slots else "", lib.GREEN),
-            ("Atrasados", f"{len(atrasados)}", "dá para replanejar" if atrasados else "tudo em dia", lib.RED if atrasados else lib.GREEN),
-            ("Ritmo", f"{cfg['blocos']}h por dia", f"{len(cfg['dias'])} dias por semana", lib.NAVY),
+            ("Próximo bloco", f"#{nxt['n']}" if nxt else "fim", LABEL.get(nxt["disciplina"], nxt["tipo"]) if nxt else "trilha concluída", lib.NAVY),
+            ("Passada atual", CICLO[ciclo_at][0], f"{cfg.get('ciclos', 2)} passada(s) no total", lib.BLUE),
+            ("Blocos feitos", f"{n_done} / {len(slots)}", f"{n_done / len(slots) * 100:.0f}% da trilha" if slots else "", lib.GREEN),
+            ("Pulados", f"{len(pulados)}", "ficaram para trás na ordem" if pulados else "nenhum", lib.RED if pulados else lib.GREEN),
+            ("Falta", f"{len(pend)}h", f"{len(pend)} blocos de 60 min", lib.NAVY),
         ])
 
         c1, c2 = st.columns([1.5, 1], gap="medium")
         with c1:
             with lib.card("mb_hoje"):
-                lib.card_title(f"Hoje · {crono.DIAS_LONGO[HOJE.weekday()]}, {ddmm(HOJE)}",
-                               "Estude pelo resumo ou pelas aulas, faça as questões e marque o bloco como feito.")
-                hoje = by_day.get(HOJE, [])
-                if hoje:
-                    for s in hoje:
-                        slot_row(s, "hoje", done)
+                lib.card_title("Próximos blocos", "Estude pelo resumo ou pelas aulas, faça as questões e marque o bloco como feito.")
+                if pend:
+                    for s in [s for s in pend if s["n"] > ult][:3] or pend[:3]:
+                        slot_row(s, "prox", done)
                         st.divider()
                 else:
-                    prox = next((d for d in sorted(by_day) if d > HOJE), None)
-                    st.info("Hoje não tem bloco das matérias base." + (f" Próximo: {crono.DIAS_LONGO[prox.weekday()]}, {ddmm(prox)}." if prox else ""),
-                            icon=":material/bedtime:")
-                if atrasados:
-                    with st.expander(f"{len(atrasados)} bloco(s) atrasado(s)", icon=":material/history:"):
-                        for s in atrasados[-10:]:
-                            slot_row(s, "atr", done, show_date=True)
-                        if st.button("Replanejar a partir de hoje", type="primary", icon=":material/refresh:", key="mb_replan"):
-                            feitos = set(cfg.get("feitos", [])) | {s["key"] for s in slots if s["id"] in done and s["ciclo"]}
-                            lib.kv_save("mbase", {**cfg, "inicio": HOJE.isoformat(), "feitos": sorted(feitos), "done": {},
-                                                  "done_antes": cfg.get("done_antes", 0) + len(done)})
-                            st.rerun()
+                    st.success("Você terminou a trilha das matérias base.", icon=":material/celebration:")
+                if pulados:
+                    with st.expander(f"{len(pulados)} bloco(s) pulado(s)", icon=":material/history:"):
+                        st.caption("Ficaram para trás na ordem. Faça quando puder ou marque se já fez.")
+                        for s in pulados[:10]:
+                            slot_row(s, "pul", done)
         with c2:
             with lib.card("mb_prog"):
                 lib.card_title("Progresso por matéria", "% dos blocos da matéria já feitos.")
@@ -240,63 +214,25 @@ with tab_plan:
                                        textfont=dict(color=lib.TEXT), hovertemplate="%{y}: %{x:.0f}%<extra></extra>"))
                 fig.update_xaxes(range=[0, 115], ticksuffix="%", showgrid=False)
                 lib.plot(lib.style(fig, 300), key="mb_progfig")
-                st.markdown("<div class='card-sub'>Ordem das matérias: o plano alterna as 7 todos os dias, "
+                st.markdown("<div class='card-sub'>O plano alterna as 7 matérias bloco a bloco, "
                             "dando mais blocos às que têm mais tópicos (Penal e Processo Penal).</div>", unsafe_allow_html=True)
 
         with lib.card("mb_semana"):
-            seg_hoje = HOJE - timedelta(days=HOJE.weekday())
-            first = date.fromisoformat(cfg["inicio"]) - timedelta(days=date.fromisoformat(cfg["inicio"]).weekday())
-            last = fim - timedelta(days=fim.weekday())
-            seg = date.fromisoformat(ss["mb_seg"]) if ss.get("mb_seg") else seg_hoje
-            seg = min(max(seg, first), last)
-            t1, t2 = st.columns([3, 2], vertical_alignment="center")
-            with t1:
-                lib.card_title(f"Semana {(seg - first).days // 7 + 1} · {ddmm(seg)} a {ddmm(seg + timedelta(days=6))}",
-                               "Cada cor é uma matéria. Riscado = feito.")
-            with t2:
-                b1, b2, b3 = st.columns(3)
-                if b1.button("◀", width="stretch", key="mb_prev", disabled=seg <= first):
-                    ss["mb_seg"] = (seg - timedelta(weeks=1)).isoformat()
-                    st.rerun()
-                if b2.button("Hoje", width="stretch", key="mb_today"):
-                    ss.pop("mb_seg", None)
-                    st.rerun()
-                if b3.button("▶", width="stretch", key="mb_next", disabled=seg >= last):
-                    ss["mb_seg"] = (seg + timedelta(weeks=1)).isoformat()
-                    st.rerun()
-            cells = []
-            for i in range(7):
-                d = seg + timedelta(days=i)
-                items = by_day.get(d, [])
-                cls = "wkd" + (" today" if d == HOJE else "") + ("" if items else " off")
-                blks = "".join(
-                    f"<div class='blk{' ok' if s['id'] in done else ''}' style='--c:{conteudo.BASE_COR.get(s['disciplina'], lib.NAVY)}'>"
-                    f"<div class='d'>{LABEL.get(s['disciplina'], s['tipo'])}</div>{s['titulo']}</div>" for s in items)
-                blks = blks or "<div class='card-sub'>descanso</div>"
-                cells.append(f"<div class='{cls}'><h5>{crono.DIAS[i]} {ddmm(d)}</h5>{blks}</div>")
-            st.markdown(f"<div class='wk'>{''.join(cells)}</div>", unsafe_allow_html=True)
+            lib.seq_page(slots, done, "mb_pag", lambda s: conteudo.BASE_COR.get(s["disciplina"], lib.NAVY),
+                         lambda s: LABEL.get(s["disciplina"], s["tipo"]))
 
         with st.expander("Plano completo", icon=":material/table_view:"):
-            rows = [{"Data": s["data"], "Dia": crono.DIAS[s["data"].weekday()], "Matéria": LABEL.get(s["disciplina"], "—"),
-                     "Bloco": s["titulo"], "Tipo": s["tipo"], "Feito": s["id"] in done} for s in slots]
-            st.dataframe(rows, hide_index=True, width="stretch", height=380,
-                         column_config={"Data": st.column_config.DateColumn("Data", format="DD/MM/YYYY")})
-            ics = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//estudo-pcam//materias-base//PT", "CALSCALE:GREGORIAN"]
-            for d, items in sorted(by_day.items()):
-                desc = "\\n".join(f"• {LABEL.get(s['disciplina'], s['tipo'])}: {s['titulo']}" for s in items)
-                ics += ["BEGIN:VEVENT", f"UID:pcam-mb-{d:%Y%m%d}@estudo", f"DTSTAMP:{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}",
-                        f"DTSTART;VALUE=DATE:{d:%Y%m%d}", f"DTEND;VALUE=DATE:{d + timedelta(days=1):%Y%m%d}",
-                        f"SUMMARY:Matérias base: {len(items)} bloco(s)", f"DESCRIPTION:{desc}", "END:VEVENT"]
-            ics.append("END:VCALENDAR")
-            st.download_button("Adicionar ao Calendário do iPad (.ics)", "\r\n".join(ics), file_name="materias-base.ics",
-                               mime="text/calendar", icon=":material/event:")
+            rows = [{"#": s["n"], "Matéria": LABEL.get(s["disciplina"], "—"), "Bloco": s["titulo"], "Tipo": s["tipo"],
+                     "Feito": s["id"] in done} for s in slots]
+            st.dataframe(rows, hide_index=True, width="stretch", height=380)
 
         with st.expander("Ajustar o cronograma", icon=":material/tune:"):
-            st.caption("Ao salvar, o plano recomeça na data escolhida. Os tópicos que você já marcou como feitos não se repetem.")
+            st.caption("Ao salvar, a trilha é refeita. Os tópicos que você já marcou como feitos não se repetem.")
             new = config_ui(cfg, "mbedit")
             if new:
                 feitos = set(cfg.get("feitos", [])) | {s["key"] for s in slots if s["id"] in done and s["ciclo"]}
                 lib.kv_save("mbase", {**new, "feitos": sorted(feitos), "done": {}, "done_antes": cfg.get("done_antes", 0) + len(done)})
+                ss.pop("mb_pag", None)
                 st.rerun()
             if st.button("Apagar este cronograma", icon=":material/delete:", key="mb_del"):
                 ss["mb_confirm"] = True

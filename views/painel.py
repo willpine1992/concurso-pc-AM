@@ -38,25 +38,25 @@ lib.kpis([
 ])
 
 # ---------------------------------------------------------------- today in the schedule
-_cfg = lib.crono_get(data)
+import crono
+_cfg = crono.migrar(lib.crono_get(data))
 with lib.card("hoje_crono"):
     h1, h2 = st.columns([5, 1.3], vertical_alignment="center")
-    if _cfg and "prova" in _cfg:
-        import crono
-        from datetime import timezone
-        _hoje = datetime.now(timezone(timedelta(hours=-4))).date()
+    if _cfg:
         _plan = crono.gerar(_cfg, qstats)
-        _today = [x for x in _plan["slots"] if x["data"] == _hoje]
         _done = _cfg.get("done", {})
-        if _today:
-            txt = " · ".join(("✓ " if x["id"] in _done else "") + x["titulo"] for x in _today)
-            h1.markdown(f"**Hoje no cronograma** ({sum(x['id'] in _done for x in _today)}/{len(_today)} feitos): {txt}")
+        _pend = [x for x in _plan["slots"] if x["id"] not in _done]
+        if _pend:
+            _ult = max((x["n"] for x in _plan["slots"] if x["id"] in _done), default=0)
+            _x = next((x for x in _pend if x["n"] > _ult), _pend[0])
+            h1.markdown(f"**Próximo bloco do cronograma** (#{_x['n']} de {len(_plan['slots'])}): {_x['titulo']}"
+                        + (f" · {_x['disciplina']}" if _x["disciplina"] else ""))
         else:
-            h1.markdown("**Hoje no cronograma:** dia de descanso.")
-        h2.page_link("views/cronograma.py", label="Abrir cronograma", icon=":material/calendar_month:")
+            h1.markdown("**Cronograma concluído.** Mantenha simulados e Caderno de Erros até a prova.")
+        h2.page_link("views/cronograma.py", label="Abrir cronograma", icon=":material/format_list_numbered:")
     else:
-        h1.markdown("**Ainda sem cronograma.** Monte um plano dia a dia até a data da prova.")
-        h2.page_link("views/cronograma.py", label="Montar agora", icon=":material/calendar_month:")
+        h1.markdown("**Ainda sem cronograma.** Monte uma trilha de blocos pelo peso de cada assunto na prova.")
+        h2.page_link("views/cronograma.py", label="Montar agora", icon=":material/format_list_numbered:")
 
 # ---------------------------------------------------------------- row 1: bloco + prioridades
 c1, c2 = st.columns([1.35, 1], gap="medium")
